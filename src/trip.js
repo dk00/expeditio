@@ -18,72 +18,82 @@ const getEdited = (state, key) =>
 
 const saveTrip = async (data = [], editInfo) => {
   console.log('Saving trip with editInfo:', editInfo)
-  const sliceIndex = editInfo.index + (editInfo.mode === 'insert' ? 1 : 0)
+  const editedItem = {...editInfo.initial, ...editInfo.changed}
   const updated = data
-    .slice(0, sliceIndex)
-    .concat({
-      ...editInfo.initial,
-      ...editInfo.changed,
-    })
-    .concat(data.slice(editInfo.index + 1))
-  console.log('Updated trip data:', updated)
+    .flatMap((item, index) =>
+      [
+        index === editInfo.insertBefore && editedItem,
+        index !== editInfo.skipIndex && item,
+      ].filter(Boolean),
+    )
+    .concat(editInfo.insertBefore >= data.length ? editedItem : [])
+
   const tripKey = updated[0].date
-  return setTrip(tripKey, formatPlan(updated))
+  setTrip(tripKey, formatPlan(updated))
+  return updated
 }
 
-const getDefaultTripDate = () => {
-  const d = new Date()
-  d.setMonth(d.getMonth() + 3)
-  return d.toISOString().split('T')[0]
+const swapped = (items, current, next) =>
+  items.map((item, index) =>
+    index === current ? items[next] : index === next ? items[current] : item,
+  )
+
+const getMovedTime = (items, {index, direction, relativeMovement}) => {
+  const fallback = direction > 0 ? ['00:00', '23:59'] : ['23:59', '00:00']
+  const [fromMinutes, toMinutes] = [items[index], items[index + direction]].map(
+    (item, i) =>
+      (item?.time ?? fallback[i])
+        .split(':')
+        .reduce((time, next) => time * 60 + next * 1),
+  )
+  const moved =
+    fromMinutes +
+    Math.round((Math.abs(toMinutes - fromMinutes) * relativeMovement) / 10) * 10
+  return [moved / 60, moved % 60]
+    .map(value => String(Math.floor(value)).padStart(2, '0'))
+    .join(':')
 }
 
-const getNextTime = () => '08:00'
+const getUpdated = (state, _event, info) => {
+  if (Math.abs(info.relativeMovement) > 0) {
+    const d0 = Math.sign(info.relativeMovement)
+    const nextPositionTime = getMovedTime(state.current, {
+      index: info.index + d0,
+      direction: d0,
+      relativeMovement: 0.5 * d0,
+    })
+    const [fixed, items] =
+      Math.abs(info.relativeMovement) > 1
+        ? [
+            {
+              index: info.index + d0,
+              relativeMovement: info.relativeMovement - 2 * d0,
+            },
+            swapped(
+              state.current.map((item, index) =>
+                index === info.index ? {...item, time: nextPositionTime} : item,
+              ),
+              info.index,
+              info.index + d0,
+            ),
+          ]
+        : [info, state.current]
 
-const getNextDate = tripData => {
-  const d = new Date(tripData[0].date)
-  const days = tripData.filter(item => item.date)
-  d.setDate(d.getDate() + days.length)
-  return d.toISOString().split('T')[0]
+    const direction = Math.sign(fixed.relativeMovement)
+    const movedTime = getMovedTime(items, {...fixed, direction})
+
+    return {
+      ...state,
+      ...(Math.abs(info.relativeMovement) > 1 && {current: items}),
+      ...(info.status === 'settled' && {
+        current: items.map((item, index) =>
+          index === fixed.index ? {...item, time: movedTime} : item,
+        ),
+      }),
+      moveInfo: info.status === 'settled' ? undefined : {...fixed, movedTime},
+    }
+  }
+  return state
 }
 
-const transitPattern = /(.+?)\s+(?:-|->|→)\s+(.+?)/g
-const expandTransit = values => {
-  const [, place, toPlace] =
-    Array.from((values.place || '').matchAll(transitPattern))[0] || []
-  return place && toPlace ? {...values, place, toPlace} : values
-}
-
-const reduceEdit = (state, action) =>
-  action.type === 'start'
-    ? {index: action.index, initial: action.initial, changed: {}}
-    : action.type === 'change'
-      ? {
-          ...state,
-          changed: expandTransit({...state.changed, [action.key]: action.value}),
-        }
-      : action.type === 'add-event'
-        ? {
-            mode: 'insert',
-            index: action.index,
-            initial: {time: getNextTime(action.tripData)},
-            changed: {},
-          }
-        : action.type === 'add-day'
-          ? {
-              mode: 'insert',
-              index: action.index,
-              initial: {},
-              changed: {date: getNextDate(action.tripData)},
-            }
-          : action.type === 'new'
-            ? {
-                index: 0,
-                newTrip: [],
-                initial: {date: getDefaultTripDate()},
-                changed: {},
-              }
-            : action.type === 'clear'
-              ? undefined
-              : state
-
-export {loadTrip, createTrip, getEdited, saveTrip, reduceEdit}
+export {loadTrip, createTrip, getEdited, saveTrip, getUpdated}
