@@ -33,6 +33,13 @@ const saveTrip = async (data = [], editInfo) => {
   return updated
 }
 
+const transitPattern = /(.+?)\s+(?:-|->|→)\s+(.+?)/g
+const expandTransit = values => {
+  const [, place, toPlace] =
+    Array.from((values.place || '').matchAll(transitPattern))[0] || []
+  return place && toPlace ? {...values, place, toPlace} : values
+}
+
 const swapped = (items, current, next) =>
   items.map((item, index) =>
     index === current ? items[next] : index === next ? items[current] : item,
@@ -54,8 +61,22 @@ const getMovedTime = (items, {index, direction, relativeMovement}) => {
     .join(':')
 }
 
-const getUpdated = (state, _event, info) => {
-  if (Math.abs(info.relativeMovement) > 0) {
+const getUpdated = (state, event, info = {}) => {
+  const element = event.currentTarget ?? {}
+  console.debug('Handling event', event.type, element.type, element.name, info)
+  if (element.type === 'text') {
+    return {...state, editInfo: {...state.editInfo, value: element.value}}
+  } else if (event.type === 'submit') {
+    return {
+      ...state, // TODO ? delete if empty summary
+      current: state.current.map((item, index) =>
+        index === state.editInfo.index
+          ? {...item, [state.editInfo.name]: state.editInfo.value}
+          : item,
+      ),
+      editInfo: undefined,
+    }
+  } else if (Math.abs(info.relativeMovement) > 0) {
     const d0 = Math.sign(info.relativeMovement)
     const nextPositionTime = getMovedTime(state.current, {
       index: info.index + d0,
@@ -92,6 +113,32 @@ const getUpdated = (state, _event, info) => {
       }),
       moveInfo: info.status === 'settled' ? undefined : {...fixed, movedTime},
     }
+  } else if (element.name === 'add-event') {
+    const time = getMovedTime(state.current, {
+      index: info.index,
+      direction: 1,
+      relativeMovement: 0.5,
+    })
+    return {
+      ...state,
+      current: state.current.flatMap((item, index) =>
+        index === info.index ? [item, {time, summary: 'New'}] : [item],
+      ),
+      editInfo: {index: info.index + 1, name: 'summary', value: 'New'},
+    }
+  } else if (info.action === 'edit-event') {
+    return {
+      ...state,
+      editInfo: {
+        index: info.index,
+        name: 'summary',
+        value: state.current?.[info.index]?.summary,
+      },
+    }
+  } else if (element.name === 'cancel' && element.type === 'button') {
+    return {...state, editInfo: undefined}
+  } else {
+    console.debug('To implement', element.type, element.name, info)
   }
   return state
 }

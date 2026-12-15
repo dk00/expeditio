@@ -1,62 +1,38 @@
 const parseWrap = input =>
   input
-    .split(/\*\*((?:\d{4}-|\d{2}-)?\d{2}-\d{2})(?:\s+([^*]+))?\*\*/)
+    .split(/\*\*((?:\d{2,4}-)?\d{1,2}-\d{1,2})(?:\s+([^*]+))?\*\*/)
     .flatMap((part, i, arr) => {
       if (i % 3 === 0) return part.trim() || []
-      if (i % 3 === 1) return { date: part, remark: (arr[i + 1] ?? '').trim() }
+      if (i % 3 === 1) return {date: part, remark: (arr[i + 1] ?? '').trim()}
       return []
     })
 
-const scheduleKeys = [
-  'time',
-  'type',
-  'place',
-  'toPlace',
-  'arriveAt',
-  'info',
-  'note',
-]
-
-const schedulePattern = new RegExp(
-  [
-    /^(\d{2}:\d{2})\s+/, // 1. time
-    /(?:([^\p{L}\p{N}\s]+)\s+)?/, // 2. type
-    /(.+?)/, // 3. place
-    /(?:\s+(?:-|->|→)\s+(.+?)(?:\s+(\d{2}:\d{2})(?:\s+(.+))?)?)?/, // 4. toPlace, 5. arriveAt, 6. info
-    /((?:\r?\n(?!\d{2}:\d{2}\b).*)*)$/, // 7. note
-  ]
-    .map(r => r.source)
-    .join(''),
-  'gmu',
-)
+const eventPattern = /^(\d+:\d+)\s*(\p{RGI_Emoji}\S*)?\s*([^\r\n]*)$/gmv
 
 const parseSchedule = input =>
-  [...input.trim().matchAll(schedulePattern)].map(match =>
-    Object.fromEntries(
-      scheduleKeys
-        .map((key, i) => [key, match[i + 1]?.trim()])
-        .filter(([, val]) => val),
-    ),
-  )
+  [...input.trim().matchAll(eventPattern)].map(([, time, type, summary]) => ({
+    time,
+    type,
+    summary,
+  }))
 
-const parsePlan = content => {
-  console.log(
-    'Parsing plan:',
-    parseWrap(content),
-    parseWrap(content).flatMap(item =>
-      item.date ? item : parseSchedule(item),
-    ),
-  )
-  return parseWrap(content).flatMap(item =>
-    item.date ? item : parseSchedule(item),
-  )
-}
+const parsePlan = content =>
+  parseWrap(content).flatMap(item => (item.date ? item : parseSchedule(item)))
 
-const formatSchedule = ({time, type, place, toPlace, arriveAt, info, note}) => {
+const formatSchedule = ({
+  time,
+  type,
+  place,
+  summary = place,
+  toPlace,
+  arriveAt,
+  info,
+  note,
+}) => {
   const head = [
     time,
     type,
-    place,
+    summary,
     ...(toPlace ? ['-', toPlace, ...(arriveAt ? [arriveAt, info] : [])] : []),
   ]
     .filter(Boolean)

@@ -24,23 +24,18 @@ const actionsStyle = {
   },
 }
 
-const PlanActions = ({editing, onCreate, onChange, onCancel, onSave}) => {
+const PlanActions = ({editInfo, onChange}) => {
   const [action, setAction] = useState('top')
-  const overideAction = editing ? 'edit' : action
+  const overideAction = editInfo ? 'edit' : action
 
   return (
     <div class={css(actionsStyle)}>
-      {editing ? (
-        <EditForm
-          editing={editing}
-          onChange={onChange}
-          onCancel={onCancel}
-          onSave={onSave}
-        />
+      {editInfo ? (
+        <EditForm info={editInfo} onChange={onChange} />
       ) : (
         overideAction === 'top' && (
           <>
-            <button type="button" aria-label="New Trip" onClick={onCreate}>
+            <button name="new-trip" type="button" onClick={onChange}>
               ✨
             </button>
             <button type="button" onClick={() => setAction('list')}>
@@ -53,25 +48,39 @@ const PlanActions = ({editing, onCreate, onChange, onCancel, onSave}) => {
   )
 }
 
-const ScheduleItem = ({
-  type,
-  time,
-  place,
-  toPlace,
-  arriveAt,
-  note,
-  ...rest
-}) => (
-  <div {...rest}>
-    {type} {time} {place} {toPlace && ' - '} {toPlace} {arriveAt} {note}
+const scheduleItemStyle = {
+  margin: '0 0.5em',
+  padding: '0.5em',
+  userSelect: 'none',
+  background: '#000',
+  borderTop: '1px solid #333',
+}
+
+const ScheduleItem = ({time, type = '', place, summary = place, ...rest}) => (
+  <div class={css(scheduleItemStyle)} {...rest}>
+    {time} {type} {summary}
   </div>
 )
 
-const Schedule = ({data, editingIndex, newNode, onEdit, onGesture}) => (
+const dayHeadStyle = {
+  margin: '0 0.5em',
+  padding: '0.5em',
+  input: {
+    marginRight: '0.5em',
+    padding: '0',
+    width: '6.5em',
+    border: 'none',
+    background: 'transparent',
+    fontSize: '100%',
+    fontFamily: 'inherit',
+  }
+}
+
+const Schedule = ({data, editingIndex, newNode, onClick, onGesture}) => (
   <div>
     {data.map((item, index) => (
       <div
-        key={item.initialIndex}
+        key={item.initialIndex} // TODO move gesture to inner grip
         onPointerDown={event => onGesture(event, {index})}
         onPointerMove={event => onGesture(event, {index})}
         onPointerUp={event => onGesture(event, {index})}
@@ -79,27 +88,27 @@ const Schedule = ({data, editingIndex, newNode, onEdit, onGesture}) => (
         {editingIndex === index ? (
           newNode
         ) : item.date ? (
-          <>
-            {item.date} {item.remark}{' '}
+          <div class={css(dayHeadStyle)}>
+            <input type="date" name={`date-${index}`} defaultValue={item.date} />
+
+            {item.remark}
             <button
               type="button"
-              onClick={event => {
-                event.stopPropagation()
-                onEdit?.(event, {type: 'add-event', index})
-              }}
+              name="add-event"
+              onClick={event => onClick?.(event, {index})}
             >
               ＋
             </button>
-          </>
+          </div>
         ) : (
-          <ScheduleItem {...item} />
+          <ScheduleItem
+            {...item}
+            onClick={event => onClick?.(event, {action: 'edit-event', index})}
+          />
         )}
       </div>
     ))}
-    <button
-      type="button"
-      onClick={event => onEdit?.(event, {type: 'add-day', index: data.length})}
-    >
+    <button type="button" name="add-day" onClick={onClick}>
       ＋
     </button>
   </div>
@@ -111,14 +120,12 @@ const Plan = () => {
   useEffect(() => {
     loadTrip(collection.viewingTrip).then(({trips, viewingTrip, data}) => {
       setCollection({trips, viewingTrip})
+      window.debugValue = data
       setScuedule({
         current: data.map((item, initialIndex) => ({...item, initialIndex})),
       })
     })
   }, [collection.viewingTrip])
-  const create = () => {}
-  const cancel = () => {}
-  const save = async () => {}
 
   const onChange = (event, info) => {
     setScuedule(state => getUpdated(state, event, info))
@@ -129,15 +136,14 @@ const Plan = () => {
       onMove: (_, info) => onChange(_, {...info, index}),
     })
   }
-
   return (
-    <div>
+    <div class={css({background: '#222'})}>
       {scuedule.current ? (
         <Schedule
           data={scuedule.current}
-          editingIndex={scuedule.moveInfo?.index}
+          editingIndex={scuedule.moveInfo?.index ?? scuedule.editInfo?.index}
           newNode={
-            scuedule.moveInfo && (
+            scuedule.moveInfo ? (
               <ScheduleItem
                 style={{
                   transform: `translateY(${scuedule.moveInfo.movementY}px)`,
@@ -145,19 +151,25 @@ const Plan = () => {
                 {...scuedule.current[scuedule.moveInfo.index]}
                 time={scuedule.moveInfo.movedTime}
               />
+            ) : (
+              scuedule.editInfo && (
+                <ScheduleItem
+                  {...scuedule.current[scuedule.editInfo.index]}
+                  summary={scuedule.editInfo.value}
+                />
+              )
             )
           }
           onGesture={onGesture}
-          onChange={onChange}
+          onClick={onChange}
         />
       ) : (
         'click to create new trip'
       )}
       <PlanActions
         collection={collection}
-        onCreate={create}
-        onCancel={cancel}
-        onSave={save}
+        editInfo={scuedule.editInfo}
+        onChange={onChange}
       />
     </div>
   )
