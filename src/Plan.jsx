@@ -1,7 +1,8 @@
 import {css} from '@emotion/css'
+import {Fragment} from 'preact'
 import {useState, useEffect} from 'preact/hooks'
 
-import {loadTrip, getUpdated} from './trip'
+import {loadTrip, getUpdated, saveTrip} from './trip'
 import {onDragStart, onDragMove} from './gestures'
 import EditForm from './EditForm'
 
@@ -24,7 +25,7 @@ const actionsStyle = {
   },
 }
 
-const PlanActions = ({editInfo, onChange}) => {
+const PlanActions = ({editInfo, save, onChange}) => {
   const [action, setAction] = useState('top')
   const overideAction = editInfo ? 'edit' : action
 
@@ -35,6 +36,7 @@ const PlanActions = ({editInfo, onChange}) => {
       ) : (
         overideAction === 'top' && (
           <>
+            <button onClick={save}>💾</button>
             <button name="new-trip" type="button" onClick={onChange}>
               ✨
             </button>
@@ -73,10 +75,17 @@ const dayHeadStyle = {
     background: 'transparent',
     fontSize: '100%',
     fontFamily: 'inherit',
-  }
+  },
 }
 
-const Schedule = ({data, editingIndex, newNode, onClick, onGesture}) => (
+const Schedule = ({
+  data,
+  editingIndex,
+  newNode,
+  onChange,
+  onClick,
+  onGesture,
+}) => (
   <div>
     {data.map((item, index) => (
       <div
@@ -89,13 +98,18 @@ const Schedule = ({data, editingIndex, newNode, onClick, onGesture}) => (
           newNode
         ) : item.date ? (
           <div class={css(dayHeadStyle)}>
-            <input type="date" name={`date-${index}`} defaultValue={item.date} />
+            <input
+              type="date"
+              name="schedule-day"
+              onChange={event => onChange?.(event, {index})}
+              defaultValue={item.date}
+            />
 
             {item.remark}
             <button
               type="button"
               name="add-event"
-              onClick={event => onClick?.(event, {index})}
+              onClick={event => onChange?.(event, {index})}
             >
               ＋
             </button>
@@ -161,6 +175,7 @@ const Plan = () => {
             )
           }
           onGesture={onGesture}
+          onChange={onChange}
           onClick={onChange}
         />
       ) : (
@@ -169,6 +184,7 @@ const Plan = () => {
       <PlanActions
         collection={collection}
         editInfo={scuedule.editInfo}
+        save={() => saveTrip(scuedule.current)}
         onChange={onChange}
       />
     </div>
