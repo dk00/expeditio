@@ -3,7 +3,7 @@ import {defineConfig} from 'vite'
 
 export default defineConfig({
   server: {
-    allowHosts: ['sb-2xgtgpcxzr8o.vercel.run']
+    allowedHosts: ['sb-2xgtgpcxzr8o.vercel.run']
   },
   plugins: [preact()],
 })
