@@ -16,17 +16,9 @@ const createTrip = async ({startDate}) => {
 const getEdited = (state, key) =>
   key in state.changed ? state.changed[key] : state.initial[key]
 
-const saveTrip = async (data = [], editInfo) => {
-  console.log('Saving trip with editInfo:', editInfo)
-  const editedItem = {...editInfo.initial, ...editInfo.changed}
+const saveTrip = async (data = []) => {
+  console.log('Saving trip:', data)
   const updated = data
-    .flatMap((item, index) =>
-      [
-        index === editInfo.insertBefore && editedItem,
-        index !== editInfo.skipIndex && item,
-      ].filter(Boolean),
-    )
-    .concat(editInfo.insertBefore >= data.length ? editedItem : [])
 
   const tripKey = updated[0].date
   setTrip(tripKey, formatPlan(updated))
@@ -42,7 +34,7 @@ const expandTransit = values => {
 
 const swapped = (items, current, next) =>
   items.map((item, index) =>
-    index === current ? items[next] : index === next ? items[current] : item,
+    index === current ? items[next] : index === next ? items[current] : item
   )
 
 const getMovedTime = (items, {index, direction, relativeMovement}) => {
@@ -51,7 +43,7 @@ const getMovedTime = (items, {index, direction, relativeMovement}) => {
     (item, i) =>
       (item?.time ?? fallback[i])
         .split(':')
-        .reduce((time, next) => time * 60 + next * 1),
+        .reduce((time, next) => time * 60 + next * 1)
   )
   const moved =
     fromMinutes +
@@ -61,9 +53,14 @@ const getMovedTime = (items, {index, direction, relativeMovement}) => {
     .join(':')
 }
 
+const nextDay = current => {
+  const [year, month, day] = current.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day + 1))
+  return date.toISOString().slice(0, 10)
+}
+
 const getUpdated = (state, event, info = {}) => {
   const element = event.currentTarget ?? {}
-  console.debug('Handling event', event.type, element.type, element.name, info)
   if (element.type === 'text') {
     return {...state, editInfo: {...state.editInfo, value: element.value}}
   } else if (event.type === 'submit') {
@@ -72,7 +69,7 @@ const getUpdated = (state, event, info = {}) => {
       current: state.current.map((item, index) =>
         index === state.editInfo.index
           ? {...item, [state.editInfo.name]: state.editInfo.value}
-          : item,
+          : item
       ),
       editInfo: undefined,
     }
@@ -92,10 +89,10 @@ const getUpdated = (state, event, info = {}) => {
             },
             swapped(
               state.current.map((item, index) =>
-                index === info.index ? {...item, time: nextPositionTime} : item,
+                index === info.index ? {...item, time: nextPositionTime} : item
               ),
               info.index,
-              info.index + d0,
+              info.index + d0
             ),
           ]
         : [info, state.current]
@@ -108,7 +105,7 @@ const getUpdated = (state, event, info = {}) => {
       ...(Math.abs(info.relativeMovement) > 1 && {current: items}),
       ...(info.status === 'settled' && {
         current: items.map((item, index) =>
-          index === fixed.index ? {...item, time: movedTime} : item,
+          index === fixed.index ? {...item, time: movedTime} : item
         ),
       }),
       moveInfo: info.status === 'settled' ? undefined : {...fixed, movedTime},
@@ -122,9 +119,18 @@ const getUpdated = (state, event, info = {}) => {
     return {
       ...state,
       current: state.current.flatMap((item, index) =>
-        index === info.index ? [item, {time, summary: 'New'}] : [item],
+        index === info.index ? [item, {time, summary: 'New'}] : [item]
       ),
       editInfo: {index: info.index + 1, name: 'summary', value: 'New'},
+    }
+  } else if (element.name === 'add-day') {
+    const current =
+      state.current.findLast(item => item.date)?.date ||
+      new Date().toJSON().slice(0, 10)
+
+    return {
+      ...state,
+      current: state.current.concat({date: nextDay(current)}),
     }
   } else if (info.action === 'edit-event') {
     return {
@@ -135,8 +141,20 @@ const getUpdated = (state, event, info = {}) => {
         value: state.current?.[info.index]?.summary,
       },
     }
+  } else if (element.name === 'schedule-day') {
+    return {
+      ...state,
+      current: state.current.map((item, index) =>
+        index !== info.index ? item : {...item, date: element.value}
+      ),
+    }
   } else if (element.name === 'cancel' && element.type === 'button') {
     return {...state, editInfo: undefined}
+  } else if (element.name === 'new-trip') {
+    return {
+      ...state,
+      current: [{date: new Date().toJSON().slice(0, 10)}],
+    }
   } else {
     console.debug('To implement', element.type, element.name, info)
   }
